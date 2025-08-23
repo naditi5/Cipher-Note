@@ -1,85 +1,70 @@
-import jwt from "jsonwebtoken";
-import { findUserByUsername, createUser } from "../services/userService.js";
-import bcrypt from "bcrypt";
+import User from "../models/User.js";
+import catchAsyncErrors from "../middleware/catchAsyncErrors.js";
+import bcrypt from "bcryptjs";
 
+// @desc Register a new user
+export const registerUser = catchAsyncErrors(async (req, res) => {
+  const { username, password } = req.body;
 
-// Register user
-export const registerUser = async (req, res) => {
-  try {
-    const { username, password } = req.body;
-
-    // check if user already exists
-    const existingUser = await findUserByUsername(username);
-
-    const allUsers = await User.find();
-    console.log("All users in DB:", allUsers);
-
-    if (existingUser) {
-      return res.status(400).json({ message: "User already exists" });
-    }
-
-    // pass raw password to service (hashing happens inside service)
-    const newUser = await createUser(username, password);
-
-
-    res.status(201).json({ 
-      message: "User created successfully", 
-      userId: newUser._id // assuming _id from Mongo
-    });
-  } catch (error) {
-    res.status(500).json({ message: "Error creating user", error: error.message });
+  // Check if username already exists
+  const existingUser = await User.findOne({ username });
+  if (existingUser) {
+    return res.status(400).json({ message: "Username already taken" });
   }
-};
 
-// Check if user exists
-export const checkUser = async (req, res) => {
-  try {
-    const { username } = req.params;
-    const user = await findUserByUsername(username);
+  // Hash password before saving
+  const salt = await bcrypt.genSalt(10);
+  const hashedPassword = await bcrypt.hash(password, salt);
 
-    console.log("Login attempt for:", username);
-    const existingUser = await findUserByUsername(username);
-    console.log("User found:", existingUser);
+  const user = await User.create({ username, password: hashedPassword });
 
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-    res.json({ message: "User exists", user });
-  } catch (error) {
-    res.status(500).json({ message: "Error checking user", error: error.message });
+  res.status(201).json({
+    message: "User registered successfully",
+    user: { id: user._id, username: user.username },
+  });
+});
+
+// @desc Login user
+export const loginUser = catchAsyncErrors(async (req, res) => {
+  const { username, password } = req.body;
+  console.log("[DEBUG] Login attempt:", username);
+
+  const user = await User.findOne({ username });
+  if (!user) {
+    console.log("[DEBUG] User not found:", username);
+    return res.status(404).json({ exists: false, message: "User not found" });
   }
-};
 
-// Login user
-export const loginUser = async (req, res) => {
-  try {
-    const { username, password } = req.body;
-
-    // find user by username
-    const user = await findUserByUsername(username);
-    if (!user) {
-      return res.status(400).json({ message: "Invalid username or password" });
-    }
-
-    // compare passwords
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(400).json({ message: "Invalid username or password" });
-    }
-
-    // generate JWT (optional, but recommended)
-    const token = jwt.sign(
-      { id: user._id, username: user.username },
-      process.env.JWT_SECRET || "mysecret", // use .env in real app
-      { expiresIn: "1h" }
-    );
-
-    res.json({
-      message: "Login successful",
-      token,
-      user: { id: user._id, username: user.username }
-    });
-  } catch (error) {
-    res.status(500).json({ message: "Error logging in", error: error.message });
+  // Compare hashed passwords
+  const isMatch = await bcrypt.compare(password, user.password);
+  if (!isMatch) {
+    console.log("[DEBUG] Invalid password for:", username);
+    return res.status(401).json({ exists: true, message: "Invalid credentials" });
   }
-};
+
+  console.log("[DEBUG] Login success:", username);
+
+  res.status(200).json({
+    message: "Login successful",
+    user: { id: user._id, username: user.username }
+  });
+});
+
+// @desc Check if user exists by username
+export const checkUser = catchAsyncErrors(async (req, res) => {
+  const { username } = req.params;
+  console.log("[DEBUG] Received request to check user:", username);
+
+  const user = await User.findOne({ username });
+  if (!user) {
+    console.log("[DEBUG] User not found for username:", username);
+    return res.status(404).json({ exists: false, message: "User not found" });
+  }
+
+  console.log("[DEBUG] User found:", { id: user._id, username: user.username });
+
+  res.status(200).json({
+    exists: true,
+    user: { id: user._id, username: user.username }
+  });
+});

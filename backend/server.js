@@ -2,6 +2,7 @@ import express from "express";
 import dotenv from "dotenv";
 import connectDB from "./config/db.js";
 import userRoutes from "./routes/userRoutes.js";
+import pasteRoutes from "./routes/pasteRoutes.js";
 
 // Load environment variables
 dotenv.config();
@@ -16,6 +17,9 @@ app.use(express.json());
 
 // Routes
 app.use("/api/users", userRoutes);
+
+// Paste routes
+app.use("/api/pastes", pasteRoutes);
 
 // Default route
 app.get("/", (req, res) => {

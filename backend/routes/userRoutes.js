@@ -4,13 +4,14 @@ import { validateUserInput } from "../middleware/validateUser.js";
 
 const router = express.Router();
 
-// POST /api/users/register → create user
+// Register user
 router.post("/register", validateUserInput, registerUser);
 
-// POST /api/users/login → login user
+// Login user
 router.post("/login", loginUser);
 
-// GET /api/users/:username → check if user exists
-router.get("/:username", checkUser);
+// Check if user exists
+router.get("/check/:username", checkUser); // <--- more explicit route
+// OR keep it but ensure it's always last if you want "/:username"
 
 export default router;
